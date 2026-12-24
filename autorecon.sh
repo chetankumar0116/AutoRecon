@@ -62,20 +62,55 @@ echo -e "\n${BLUE}[+] NSLOOKUP${RESET}"
 NSLOOKUP_OUTPUT=$(nslookup "$TARGET" 2>&1)
 NSLOOKUP_STATUS=$?
 echo "$NSLOOKUP_OUTPUT" | tee -a "$REPORT"
+
 if [ "$NSLOOKUP_STATUS" -eq 0 ] && echo "$NSLOOKUP_OUTPUT" | grep -q "Address"; then
+
     NSLOOKUP_RESULT="Success"
 else
     NSLOOKUP_RESULT="Failed"
     echo "[!] NSLOOKUP failed (exit code: $NSLOOKUP_STATUS)" | tee -a "$REPORT"
 fi
 
-echo -e "\n${BLUE}[+] HTTP Headers${RESET}"
-CURL_OUTPUT=$(curl -I --max-time 10 "https://$TARGET" 2>&1)
+CURL_PROTOCOL="HTTPS"
+
+CURL_OUTPUT=$(curl -sS -I \
+    --connect-timeout 5 \
+    --max-time 10 \
+    -w $'\nHTTP_STATUS:%{http_code}\n' \
+    "https://$TARGET" 2>&1)
+
 CURL_STATUS=$?
+
+if [ "$CURL_STATUS" -ne 0 ]; then
+    echo "[!] HTTPS failed. Trying HTTP fallback..." | tee -a "$REPORT"
+
+    CURL_PROTOCOL="HTTP"
+
+    CURL_OUTPUT=$(curl -sS -I \
+        --connect-timeout 5 \
+        --max-time 10 \
+        -w $'\nHTTP_STATUS:%{http_code}\n' \
+        "http://$TARGET" 2>&1)
+
+    CURL_STATUS=$?
+fi
 
 echo "$CURL_OUTPUT" | tee -a "$REPORT"
 
-if [ "$CURL_STATUS" -ne 0 ]; then
+if [ "$CURL_STATUS" -eq 0 ]; then
+    CURL_RESULT="Success"
+    echo "[+] $CURL_PROTOCOL headers fetched successfully." | tee -a "$REPORT"
+elif [ "$CURL_STATUS" -eq 28 ]; then
+    CURL_RESULT="Timeout"
+    echo "[!] $CURL_PROTOCOL connection timed out." | tee -a "$REPORT"
+elif [ "$CURL_STATUS" -eq 7 ]; then
+    CURL_RESULT="Connection Failed"
+    echo "[!] Could not connect using $CURL_PROTOCOL." | tee -a "$REPORT"
+elif [ "$CURL_STATUS" -eq 6 ]; then
+    CURL_RESULT="DNS Failed"
+    echo "[!] CURL could not resolve hostname." | tee -a "$REPORT"
+else
+    CURL_RESULT="Failed"
     echo "[!] CURL failed (exit code: $CURL_STATUS)" | tee -a "$REPORT"
 fi
 echo -e "\n${BLUE}[+] Nmap Top Ports Scan${RESET}"
@@ -100,12 +135,17 @@ echo "WHOIS: $WHOIS_RESULT" | tee -a "$REPORT"
 echo "DNS Lookup: $DNS_RESULT" | tee -a "$REPORT"
 echo "NSLOOKUP: $NSLOOKUP_RESULT" | tee -a "$REPORT"
 
-if [ "$CURL_STATUS" -eq 0 ]; then
-    echo "HTTP Headers: Success" | tee -a "$REPORT"
-else
-    echo "HTTP Headers: Failed" | tee -a "$REPORT"
-fi
+echo "HTTP Headers: $CURL_RESULT" | tee -a "$REPORT"
 
 echo "Nmap: $NMAP_RESULT" | tee -a "$REPORT"
-echo "Scan Status: Finished" | tee -a "$REPORT"
+if [ "$WHOIS_RESULT" = "Success" ] && \
+   [ "$DNS_RESULT" = "Success" ] && \
+   [ "$NSLOOKUP_RESULT" = "Success" ] && \
+   [ "$CURL_STATUS" -eq 0 ] && \
+   [ "$NMAP_RESULT" = "Success" ]; then
+    echo "Scan Status: Completed Successfully" | tee -a "$REPORT"
+else
+    echo "Scan Status: Completed with Errors" | tee -a "$REPORT"
+fi
 echo "===================================" | tee -a "$REPORT"
+
