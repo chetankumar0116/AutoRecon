@@ -37,11 +37,12 @@ echo " Scan Date: $(date)" >> "$REPORT"
 echo " Target: $TARGET" >> "$REPORT"
 
 echo -e "\n${BLUE}[+] WHOIS Lookup${RESET}"
-WHOIS_OUTPUT=$(whois "$TARGET" 2>&1)
+WHOIS_OUTPUT=$(timeout 10s whois -h whois.markmonitor.com "$TARGET" 2>&1)
 WHOIS_STATUS=$?
+WHOIS_OUTPUT=$(printf '%s\n' "$WHOIS_OUTPUT" | sed '/^Interrupted by signal 15\.\.\.$/d')
 echo "$WHOIS_OUTPUT" | tee -a "$REPORT"
-if [ "$WHOIS_STATUS" -eq 0 ]; then
-    WHOIS_RESULT="Success"
+if [ "$WHOIS_STATUS" -eq 0 ] || echo "$WHOIS_OUTPUT" | grep -qiE "Domain Name:|Registrar:|Name Server:"; then 
+   WHOIS_RESULT="Success"
 else
     WHOIS_RESULT="Failed"
     echo "[!] WHOIS failed (exit code: $WHOIS_STATUS)" | tee -a "$REPORT"
