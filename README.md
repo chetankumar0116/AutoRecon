@@ -58,6 +58,37 @@ bash autorecon.sh example.com
 
 Replace `example.com` with your authorized target domain.
 
+
+## Windows PowerShell Shortcut
+
+You can create a short command to run AutoRecon directly from PowerShell.
+
+1. Open your PowerShell profile:
+
+```powershell
+notepad $PROFILE
+```
+
+2. Add the following function (update the script path according to your installation):
+
+```powershell
+function autorecon {
+    & "C:\Program Files\Git\bin\bash.exe" "C:\path\to\autorecon\autorecon.sh" $args
+}
+```
+
+3. Save the profile and reload it:
+
+```powershell
+. $PROFILE
+```
+
+4. Run AutoRecon using the short command:
+
+```powershell
+autorecon example.com
+```
+
 ## 📂 Project Structure
 
 ```text
